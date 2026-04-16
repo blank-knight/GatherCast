@@ -8,13 +8,13 @@ export const api = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
-  timeout: 10000,
+  timeout: 30000, // 增加到30秒
 });
 
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const message = error.response?.data?.error || error.message || "Unknown error";
-    return Promise.reject(new Error(message));
+    // 保留原始错误对象，不重写它
+    return Promise.reject(error);
   }
 );
