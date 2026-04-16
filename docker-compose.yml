@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: gathercast
       POSTGRES_DB: gathercast
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -18,7 +18,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "6380:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -27,27 +27,48 @@ services:
       timeout: 5s
       retries: 5
 
+  rsshub:
+    image: diygod/rsshub:latest
+    ports:
+      - "1201:1200"
+    environment:
+      NODE_ENV: production
+      CACHE_TYPE: redis
+      REDIS_URL: redis://redis:6379/1
+      # Optional: set ACCESS_KEY to restrict access
+      # ACCESS_KEY: your-access-key
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   api:
     build: ./backend
     ports:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://gathercast:gathercast@db:5432/gathercast
+      REDIS_URL: redis://redis:6379/0
+      RSSHUB_URL: http://rsshub:1200
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+      rsshub:
+        condition: service_started
     volumes:
       - ./backend:/app
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   web:
     build: ./frontend
     ports:
       - "3000:3000"
-    env_file:
-      - .env
+    environment:
+      API_URL: http://api:8000
     depends_on:
       - api
     volumes:

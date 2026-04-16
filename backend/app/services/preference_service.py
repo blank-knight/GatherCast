@@ -10,7 +10,7 @@ async def get_or_create_preference(db: AsyncSession) -> UserPreference:
     result = await db.execute(select(UserPreference).limit(1))
     pref = result.scalar_one_or_none()
     if not pref:
-        pref = UserPreference(interest_keywords=[], interest_topics=[], summary_language="zh")
+        pref = UserPreference(interest_keywords=[], interest_topics=[], summary_language="zh", enable_ai_summary=True)
         db.add(pref)
         await db.commit()
         await db.refresh(pref)

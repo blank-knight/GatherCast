@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useFeedStore } from "@/store/feed-store";
-import { RefreshCw, BookOpen, Star } from "lucide-react";
+import { RefreshCw, BookOpen, Star, FileText } from "lucide-react";
 
 interface Source {
   id: number;
@@ -46,6 +46,7 @@ export default function FeedPage() {
   const [page, setPage] = useState(1);
   const [allItems, setAllItems] = useState<FeedItem[]>([]);
   const [loadedPages, setLoadedPages] = useState<Set<number>>(new Set());
+  const [summarizing, setSummarizing] = useState(false);
 
   const { selectedSourceIds, showUnreadOnly, showStarredOnly, toggleSourceId,
           setShowUnreadOnly, setShowStarredOnly } = useFeedStore();
@@ -79,6 +80,61 @@ export default function FeedPage() {
     setAllItems([]);
     setLoadedPages(new Set());
   }, []);
+
+  const handleSummarize = async () => {
+    setSummarizing(true);
+    try {
+      // 增加超时时间到30秒
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      
+      const response = await api.get("/api/v1/ai/summarize-feed", {
+        signal: controller.signal
+      });
+      
+      clearTimeout(timeoutId);
+      const summary = response.data.data.summary;
+      
+      // 显示总结结果
+      if (summary) {
+        // 使用更美观的方式显示总结
+        const summaryElement = document.createElement('div');
+        summaryElement.innerHTML = `
+          <div style="background: #1e1e1e; color: #fff; padding: 20px; border-radius: 8px; max-width: 800px; max-height: 600px; overflow-y: auto;">
+            <h3 style="margin-top: 0; font-size: 18px; font-weight: bold; margin-bottom: 15px;">信息流总结</h3>
+            <div style="white-space: pre-wrap; line-height: 1.5;">${summary}</div>
+          </div>
+        `;
+        
+        // 创建模态框
+        const modal = document.createElement('div');
+        modal.style.cssText = `
+          position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+          background: rgba(0,0,0,0.7); display: flex; align-items: center; 
+          justify-content: center; z-index: 10000;
+        `;
+        modal.appendChild(summaryElement);
+        
+        // 点击关闭
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) {
+            document.body.removeChild(modal);
+          }
+        });
+        
+        document.body.appendChild(modal);
+      }
+    } catch (error: any) {
+      console.error("Summarization error:", error);
+      if (error.name === 'AbortError') {
+        alert('生成总结超时，请稍后再试');
+      } else {
+        alert(`生成总结失败: ${error.response?.data?.error?.detail || "未知错误"}`);
+      }
+    } finally {
+      setSummarizing(false);
+    }
+  };
 
   const handleFilterChange = (fn: () => void) => {
     fn();
@@ -195,20 +251,34 @@ export default function FeedPage() {
 
       {/* Main */}
       <main className="flex-1 overflow-y-auto">
-        <div className="max-w-2xl mx-auto py-8 px-4">
+        <div className="mx-auto py-8 px-4">
           {/* Toolbar */}
           <div className="flex items-center justify-between mb-6">
             <h1 className="text-xl font-bold text-zinc-900">
               {showStarredOnly ? "已收藏" : showUnreadOnly ? "未读" : "信息流"}
             </h1>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => { resetAndLoad(); mutateFeed(); }}
-            >
-              <RefreshCw className="w-4 h-4 mr-1" />
-              刷新
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => { resetAndLoad(); mutateFeed(); }}
+              >
+                <RefreshCw className="w-4 h-4 mr-1" />
+                刷新
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={handleSummarize}
+                disabled={summarizing}
+              >
+                {summarizing ? (
+                  <><RefreshCw className="w-4 h-4 mr-2 animate-spin" />生成总结中...</>
+                ) : (
+                  <><FileText className="w-4 h-4 mr-2" />一键总结</>
+                )}
+              </Button>
+            </div>
           </div>
 
           {/* Feed items */}
@@ -223,13 +293,13 @@ export default function FeedPage() {
               <p className="text-sm mt-1">先添加信息源并等待抓取</p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {allItems.map((item) => (
                 <FeedCard key={item.id} item={item} feedKey={firstPageUrl} />
               ))}
 
               {hasMore && (
-                <div className="flex justify-center pt-4">
+                <div className="col-span-1 md:col-span-2 flex justify-center pt-4">
                   <Button
                     variant="outline"
                     onClick={() => setPage((p) => p + 1)}

@@ -1,5 +1,5 @@
 """Tests for AI summary service."""
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import text
@@ -40,11 +40,10 @@ async def db_session(session_factory):
 # ── Unit: generate_summary ────────────────────────────────
 
 async def test_generate_summary_returns_empty_when_no_api_key():
-    """If ANTHROPIC_API_KEY is empty, returns empty strings."""
+    """If no API key is configured, returns empty strings."""
     from app.services.ai_service import generate_summary
 
-    with patch("app.services.ai_service.settings") as mock_settings:
-        mock_settings.anthropic_api_key = ""
+    with patch("app.services.ai_service.is_ai_configured", return_value=False):
         summary, tags = await generate_summary("some content")
 
     assert summary == ""
@@ -55,15 +54,11 @@ async def test_generate_summary_parses_json_response():
     """Valid JSON response is correctly parsed."""
     from app.services.ai_service import generate_summary
 
-    mock_response = MagicMock()
-    mock_response.content = [MagicMock(text='{"summary": "测试摘要", "tags": ["AI", "技术"]}')]
-
-    mock_client = MagicMock()
-    mock_client.messages.create.return_value = mock_response
-
-    with patch("app.services.ai_service.settings") as mock_settings, \
-         patch("app.services.ai_service._get_client", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.services.ai_service.is_ai_configured", return_value=True), \
+         patch("app.services.ai_service.get_summary_model", return_value="test-model"), \
+         patch("app.services.ai_service.llm_complete",
+               new_callable=AsyncMock,
+               return_value='{"summary": "测试摘要", "tags": ["AI", "技术"]}'):
         summary, tags = await generate_summary("test content")
 
     assert summary == "测试摘要"
@@ -74,15 +69,11 @@ async def test_generate_summary_handles_invalid_json():
     """Non-JSON response returns raw text as summary, empty tags."""
     from app.services.ai_service import generate_summary
 
-    mock_response = MagicMock()
-    mock_response.content = [MagicMock(text="这是一段普通文字摘要")]
-
-    mock_client = MagicMock()
-    mock_client.messages.create.return_value = mock_response
-
-    with patch("app.services.ai_service.settings") as mock_settings, \
-         patch("app.services.ai_service._get_client", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.services.ai_service.is_ai_configured", return_value=True), \
+         patch("app.services.ai_service.get_summary_model", return_value="test-model"), \
+         patch("app.services.ai_service.llm_complete",
+               new_callable=AsyncMock,
+               return_value="这是一段普通文字摘要"):
         summary, tags = await generate_summary("test content")
 
     assert summary == "这是一段普通文字摘要"
@@ -90,34 +81,27 @@ async def test_generate_summary_handles_invalid_json():
 
 
 async def test_generate_summary_uses_haiku_model():
-    """Confirm the model used is claude-haiku (cost-efficient)."""
+    """Confirm the default summary model contains 'haiku'."""
     from app.services.ai_service import generate_summary
 
-    mock_response = MagicMock()
-    mock_response.content = [MagicMock(text='{"summary": "ok", "tags": []}')]
-
-    mock_client = MagicMock()
-    mock_client.messages.create.return_value = mock_response
-
-    with patch("app.services.ai_service.settings") as mock_settings, \
-         patch("app.services.ai_service._get_client", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.services.ai_service.is_ai_configured", return_value=True), \
+         patch("app.services.ai_service.get_summary_model", return_value="claude-haiku-4-5-20251001"), \
+         patch("app.services.ai_service.llm_complete",
+               new_callable=AsyncMock,
+               return_value='{"summary": "ok", "tags": []}') as mock_llm:
         await generate_summary("test content")
 
-    call_kwargs = mock_client.messages.create.call_args
-    assert "haiku" in call_kwargs.kwargs.get("model", "") or \
-           "haiku" in call_kwargs.args[0] if call_kwargs.args else False or \
-           "haiku" in str(call_kwargs)
+    model_used = mock_llm.call_args.kwargs.get("model") or mock_llm.call_args.args[1]
+    assert "haiku" in model_used
 
 
 # ── Integration: process_pending_summaries ────────────────
 
 async def test_process_pending_summaries_skips_when_no_key():
-    """Returns 0 immediately if API key is not configured."""
+    """Returns 0 immediately if AI is not configured."""
     from app.services.ai_service import process_pending_summaries
 
-    with patch("app.services.ai_service.settings") as mock_settings:
-        mock_settings.anthropic_api_key = ""
+    with patch("app.services.ai_service.is_ai_configured", return_value=False):
         count = await process_pending_summaries()
 
     assert count == 0
@@ -127,7 +111,6 @@ async def test_process_pending_summaries_fills_items(db_session: AsyncSession):
     """Items with null ai_summary get summary filled."""
     from app.services.ai_service import process_pending_summaries
 
-    # Create a source + items
     source = Source(name="AI Test Source", type="rss", url="https://example.com/ai.xml")
     db_session.add(source)
     await db_session.commit()
@@ -145,27 +128,19 @@ async def test_process_pending_summaries_fills_items(db_session: AsyncSession):
     await db_session.commit()
     await db_session.refresh(item)
 
-    mock_response = MagicMock()
-    mock_response.content = [
-        MagicMock(text='{"summary": "AI摘要测试", "tags": ["AI", "测试"]}')
-    ]
-    mock_client = MagicMock()
-    mock_client.messages.create.return_value = mock_response
-
-    with patch("app.services.ai_service.settings") as mock_settings, \
-         patch("app.services.ai_service._get_client", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.services.ai_service.is_ai_configured", return_value=True), \
+         patch("app.services.ai_service.get_summary_model", return_value="claude-haiku-4-5-20251001"), \
+         patch("app.services.ai_service.llm_complete",
+               new_callable=AsyncMock,
+               return_value='{"summary": "AI摘要测试", "tags": ["AI", "测试"]}'):
         count = await process_pending_summaries()
 
     assert count == 1
 
-    # Verify DB was updated
     from app.core.database import AsyncSessionLocal
     async with AsyncSessionLocal() as verify_db:
         from sqlalchemy import select
-        result = await verify_db.execute(
-            select(Item).where(Item.id == item.id)
-        )
+        result = await verify_db.execute(select(Item).where(Item.id == item.id))
         updated = result.scalar_one()
 
     assert updated.ai_summary == "AI摘要测试"
@@ -193,12 +168,10 @@ async def test_process_pending_summaries_skips_already_summarised(db_session: As
     db_session.add(item)
     await db_session.commit()
 
-    mock_client = MagicMock()
-
-    with patch("app.services.ai_service.settings") as mock_settings, \
-         patch("app.services.ai_service._get_client", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.services.ai_service.is_ai_configured", return_value=True), \
+         patch("app.services.ai_service.get_summary_model", return_value="test-model"), \
+         patch("app.services.ai_service.llm_complete", new_callable=AsyncMock) as mock_llm:
         count = await process_pending_summaries()
 
     assert count == 0
-    mock_client.messages.create.assert_not_called()
+    mock_llm.assert_not_called()

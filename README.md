@@ -55,72 +55,148 @@ GatherCast/
 └── docker-compose.yml       # 容器化配置（PostgreSQL + Redis + API + Web）
 ```
 
-## 本地启动
+## 快速启动（Docker Compose）
+
+推荐方式，一条命令启动全部服务。
 
 ### 前置条件
 
-- Python 3.11+、Node.js 18+
-- PostgreSQL 16、Redis 7（本地服务或 Docker）
-- Anthropic API Key
+- Docker 和 Docker Compose
+- AI 服务的 API Key（Anthropic 或 OpenAI 兼容服务）
 
 ### 1. 配置环境变量
 
-复制并编辑 `.env`：
-
 ```bash
-cp .env .env.local  # 或直接编辑 .env
+cp .env.example .env
 ```
 
-必填项：
+编辑 `.env`，填写必填项：
 
 ```env
+# 选项 1：Anthropic Claude
 ANTHROPIC_API_KEY=sk-ant-你的key
 
-# 用以下命令生成随机密钥：
+# 选项 2：OpenAI 兼容服务（DeepSeek / 智谱 / Moonshot / Ollama 等）
+AI_PROVIDER=openai
+AI_BASE_URL=https://api.deepseek.com/v1
+AI_API_KEY=你的key
+AI_SUMMARY_MODEL=deepseek-chat
+AI_ASSIST_MODEL=deepseek-chat
+
+# 生成加密密钥（必填）
 # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 SECRET_KEY=生成的随机密钥
+```
+
+> 注意：`.env` 中的 `DATABASE_URL`、`REDIS_URL`、`RSSHUB_URL` 使用 `localhost` 即可，Docker Compose 会在容器内自动覆盖为正确的服务名。
+
+### 2. 启动全部服务
+
+```bash
+docker compose up -d --build
+```
+
+首次启动需拉取镜像和构建，视网络情况需要几分钟。
+
+### 3. 初始化数据库
+
+首次启动后运行数据库迁移：
+
+```bash
+docker compose exec api uv run alembic upgrade head
+```
+
+### 4. 访问服务
+
+| 服务 | 地址 | 说明 |
+|---|---|---|
+| 前端 | http://localhost:3000 | Next.js 主界面 |
+| 后端 API | http://localhost:8000 | FastAPI（文档：/docs） |
+| RSSHub | http://localhost:1200 | RSS 订阅源生成 |
+
+### 常用命令
+
+```bash
+docker compose up -d          # 后台启动
+docker compose down            # 停止并移除容器
+docker compose logs -f api     # 查看后端日志
+docker compose logs -f web     # 查看前端日志
+docker compose restart api     # 重启单个服务
+docker compose ps              # 查看运行状态
+```
+
+### 数据持久化
+
+PostgreSQL 和 Redis 数据通过 Docker Volume 持久化，`docker compose down` 不会丢失数据。如需完全清除：
+
+```bash
+docker compose down -v         # 停止并删除数据卷
+```
+
+---
+
+## 本地启动（不用 Docker）
+
+适合开发调试，需要自行安装和管理 PostgreSQL、Redis。
+
+### 前置条件
+
+- Python 3.11+、uv（包管理器）
+- Node.js 18+
+- PostgreSQL 16、Redis 7（本地服务）
+- AI 服务的 API Key
+
+### 1. 配置环境变量
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env`，填写 API Key 和 SECRET_KEY（同上）。本地启动时确保以下地址指向本地服务：
+
+```env
+DATABASE_URL=postgresql+asyncpg://gathercast:gathercast@localhost:5432/gathercast
+REDIS_URL=redis://localhost:6379/0
+RSSHUB_URL=http://localhost:1200
 ```
 
 ### 2. 初始化数据库
 
 ```bash
-# 创建数据库和用户（PostgreSQL）
+# 创建数据库和用户
 psql -U postgres -c "CREATE USER gathercast WITH PASSWORD 'gathercast';"
 psql -U postgres -c "CREATE DATABASE gathercast OWNER gathercast;"
 
-# 运行迁移
+# 安装依赖并运行迁移
 cd backend
 uv sync
 uv run alembic upgrade head
 ```
 
-### 3. 启动后端
+### 3. 启动 RSSHub（可选，用 Docker 单独跑）
+
+```bash
+docker run -d --name rsshub -p 1200:1200 -e NODE_ENV=production diygod/rsshub:latest
+```
+
+### 4. 启动后端
 
 ```bash
 cd backend
-source .venv/bin/activate   # 或 uv run
-uvicorn app.main:app --reload --port 8000
+uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 API 文档：http://localhost:8000/docs
 
-### 4. 启动前端
+### 5. 启动前端
 
 ```bash
 cd frontend
 npm install
-npm run dev -- --port 3001
+npm run dev -- --port 3000
 ```
 
-访问：http://localhost:3001
-
-### Docker（可选）
-
-```bash
-docker compose up
-```
-
-服务地址：前端 http://localhost:3000，后端 http://localhost:8000
+访问：http://localhost:3000
 
 ## 使用流程
 

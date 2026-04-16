@@ -1,5 +1,5 @@
 """Tests for AI Writing Assistant router."""
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -35,8 +35,7 @@ async def test_assist_empty_text(client: AsyncClient):
 
 
 async def test_assist_no_api_key(client: AsyncClient):
-    with patch("app.routers.ai.settings") as mock_settings:
-        mock_settings.anthropic_api_key = ""
+    with patch("app.routers.ai.is_ai_configured", return_value=False):
         resp = await client.post("/api/v1/ai/assist", json={
             "text": "Hello", "action": "polish"
         })
@@ -44,15 +43,11 @@ async def test_assist_no_api_key(client: AsyncClient):
 
 
 async def test_assist_polish(client: AsyncClient):
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text="润色后的文字")]
-
-    mock_client = MagicMock()
-    mock_client.messages.create.return_value = mock_message
-
-    with patch("app.routers.ai.settings") as mock_settings, \
-         patch("app.routers.ai.anthropic.Anthropic", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.routers.ai.is_ai_configured", return_value=True), \
+         patch("app.routers.ai.get_assist_model", return_value="claude-sonnet-4-6"), \
+         patch("app.routers.ai.llm_complete",
+               new_callable=AsyncMock,
+               return_value="润色后的文字"):
         resp = await client.post("/api/v1/ai/assist", json={
             "text": "原始文字", "action": "polish"
         })
@@ -65,14 +60,11 @@ async def test_assist_polish(client: AsyncClient):
 
 async def test_assist_all_actions(client: AsyncClient):
     """All four actions are accepted."""
-    mock_message = MagicMock()
-    mock_message.content = [MagicMock(text="result")]
-    mock_client = MagicMock()
-    mock_client.messages.create.return_value = mock_message
-
-    with patch("app.routers.ai.settings") as mock_settings, \
-         patch("app.routers.ai.anthropic.Anthropic", return_value=mock_client):
-        mock_settings.anthropic_api_key = "test-key"
+    with patch("app.routers.ai.is_ai_configured", return_value=True), \
+         patch("app.routers.ai.get_assist_model", return_value="claude-sonnet-4-6"), \
+         patch("app.routers.ai.llm_complete",
+               new_callable=AsyncMock,
+               return_value="result"):
         for action in ("polish", "expand", "shorten", "rewrite"):
             resp = await client.post("/api/v1/ai/assist", json={
                 "text": "test text", "action": action

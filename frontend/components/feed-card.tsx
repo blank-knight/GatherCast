@@ -63,12 +63,12 @@ export function FeedCard({ item, feedKey }: FeedCardProps) {
 
   return (
     <div
-      className={`rounded-xl border bg-white p-5 shadow-sm transition-all ${
+      className={`rounded-lg border bg-white p-4 shadow-sm transition-all ${
         item.is_read ? "opacity-60" : ""
       }`}
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2">
         <button
           className="flex-1 text-left"
           onClick={() => {
@@ -76,7 +76,7 @@ export function FeedCard({ item, feedKey }: FeedCardProps) {
             if (!item.is_read) handleRead();
           }}
         >
-          <h3 className="font-semibold text-zinc-900 leading-snug hover:text-zinc-700">
+          <h3 className="font-semibold text-zinc-900 leading-tight hover:text-zinc-700">
             {item.title}
           </h3>
         </button>
@@ -87,15 +87,15 @@ export function FeedCard({ item, feedKey }: FeedCardProps) {
             onClick={handleStar}
             className={item.is_starred ? "text-yellow-500" : "text-zinc-400"}
           >
-            <Star className="w-4 h-4" fill={item.is_starred ? "currentColor" : "none"} />
+            <Star className="w-3 h-3" fill={item.is_starred ? "currentColor" : "none"} />
           </Button>
           <a
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center h-8 w-8 rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100"
+            className="inline-flex items-center justify-center h-7 w-7 rounded-md text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100"
           >
-            <ExternalLink className="w-4 h-4" />
+            <ExternalLink className="w-3 h-3" />
           </a>
         </div>
       </div>
@@ -113,7 +113,7 @@ export function FeedCard({ item, feedKey }: FeedCardProps) {
 
       {/* Tags */}
       {item.ai_tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-2">
+        <div className="flex flex-wrap gap-1 mt-1">
           {item.ai_tags.map((tag) => (
             <Badge key={tag} variant="outline" className="text-xs">
               {tag}
@@ -124,14 +124,14 @@ export function FeedCard({ item, feedKey }: FeedCardProps) {
 
       {/* Summary (collapsed) */}
       {!expanded && displaySummary && (
-        <p className="text-sm text-zinc-600 mt-2 line-clamp-2 leading-relaxed">
+        <p className="text-sm text-zinc-600 mt-1 line-clamp-2 leading-relaxed">
           {displaySummary}
         </p>
       )}
 
       {/* Expanded content */}
       {expanded && (
-        <div className="mt-3 text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap border-t pt-3">
+        <div className="mt-2 text-sm text-zinc-700 leading-relaxed whitespace-pre-wrap border-t pt-2">
           {item.ai_summary ? (
             <>
               <p className="text-xs font-medium text-zinc-400 mb-1">AI 摘要</p>
@@ -146,16 +146,12 @@ export function FeedCard({ item, feedKey }: FeedCardProps) {
       {/* Expand toggle */}
       <button
         onClick={() => setExpanded((v) => !v)}
-        className="mt-2 flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-600"
+        className="mt-1 flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-600"
       >
         {expanded ? (
-          <>
-            <ChevronUp className="w-3 h-3" /> 收起
-          </>
+          <>            <ChevronUp className="w-2 h-2" /> 收起          </>
         ) : (
-          <>
-            <ChevronDown className="w-3 h-3" /> 展开
-          </>
+          <>            <ChevronDown className="w-2 h-2" /> 展开          </>
         )}
       </button>
     </div>

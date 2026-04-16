@@ -56,3 +56,16 @@ async def trigger_fetch(source_id: int, background_tasks: BackgroundTasks):
     from app.services.fetcher_service import fetch_and_store
     background_tasks.add_task(fetch_and_store, source_id)
     return _ok({"triggered": True, "source_id": source_id})
+
+
+@router.post("/fetch-all", response_model=dict)
+async def trigger_fetch_all(background_tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)):
+    """Manually trigger a fetch for all sources."""
+    from app.services.fetcher_service import fetch_and_store
+    sources = await source_service.get_sources(db)
+    active_sources = [s for s in sources if s.is_active]
+    
+    for source in active_sources:
+        background_tasks.add_task(fetch_and_store, source.id)
+    
+    return _ok({"triggered": True, "source_count": len(active_sources)})

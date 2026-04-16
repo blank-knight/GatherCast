@@ -1,16 +1,13 @@
-"""AI Summary Service — uses Claude claude-haiku-4-5 for cost-efficient batch processing."""
+"""AI Summary Service — batch-processes pending items with the configured LLM provider."""
 import json
 
-import anthropic
 from loguru import logger
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import AsyncSessionLocal
+from app.core.llm_client import get_summary_model, is_ai_configured, llm_complete
 from app.models.item import Item
 
-# Max items to summarise per scheduler run
 _BATCH_SIZE = 20
 
 _SUMMARY_PROMPT = """\
@@ -30,32 +27,19 @@ _SUMMARY_PROMPT = """\
 ---"""
 
 
-def _get_client() -> anthropic.Anthropic | None:
-    if not settings.anthropic_api_key:
-        logger.warning("ANTHROPIC_API_KEY not set — AI summaries disabled")
-        return None
-    return anthropic.Anthropic(api_key=settings.anthropic_api_key)
-
-
 async def generate_summary(content: str) -> tuple[str, list[str]]:
-    """
-    Generate a Chinese summary and keyword tags for an article.
-    Returns (summary_text, tags_list).
-    Raises on API error.
-    """
-    client = _get_client()
-    if client is None:
+    """Generate a Chinese summary and keyword tags for an article."""
+    if not is_ai_configured():
         return "", []
 
-    prompt = _SUMMARY_PROMPT.format(content=content[:4000])  # cap to ~4k chars
+    model = get_summary_model()
+    if not model:
+        logger.warning("AI_SUMMARY_MODEL not set for current provider — skipping summary")
+        return "", []
 
-    message = client.messages.create(
-        model="claude-haiku-4-5-20251001",
-        max_tokens=512,
-        messages=[{"role": "user", "content": prompt}],
-    )
+    prompt = _SUMMARY_PROMPT.format(content=content[:4000])
+    raw = await llm_complete(prompt, model=model, max_tokens=512)
 
-    raw = message.content[0].text.strip()
     try:
         parsed = json.loads(raw)
         summary = parsed.get("summary", "")
@@ -84,10 +68,25 @@ async def process_pending_summaries() -> int:
     Returns number of items processed.
     Called by APScheduler every 10 minutes.
     """
-    if not settings.anthropic_api_key:
+    if not is_ai_configured():
+        return 0
+
+    model = get_summary_model()
+    if not model:
+        logger.warning("AI_SUMMARY_MODEL not configured — skipping batch summaries")
         return 0
 
     async with AsyncSessionLocal() as db:
+        from app.services.preference_service import get_or_create_preference
+        pref = await get_or_create_preference(db)
+        
+        # Check if AI summary is enabled in user preferences
+        if not getattr(pref, 'enable_ai_summary', True):
+            logger.debug("AI summary is disabled in user preferences — skipping batch summaries")
+            return 0
+            
+        keywords = list(pref.interest_keywords or [])
+        
         result = await db.execute(
             select(Item)
             .where(Item.ai_summary.is_(None))
@@ -96,11 +95,6 @@ async def process_pending_summaries() -> int:
             .limit(_BATCH_SIZE)
         )
         items = result.scalars().all()
-
-        # Load user preferences for relevance scoring
-        from app.services.preference_service import get_or_create_preference
-        pref = await get_or_create_preference(db)
-        keywords = list(pref.interest_keywords or [])
 
     if not items:
         logger.debug("AI summaries: no pending items")

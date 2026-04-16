@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose:*)",
+      "Bash(docker-compose version:*)",
+      "Read(//etc/docker/**)",
+      "Bash(psql --version)",
+      "Bash(redis-cli --version)",
+      "Bash(uv --version)",
+      "Bash(pg_isready)",
+      "Bash(psql -U gathercast -d gathercast -c \"SELECT 1\")",
+      "Bash(sudo -u postgres psql -c \"SELECT 1 FROM pg_roles WHERE rolname='gathercast'\")",
+      "Bash(PGPASSWORD=gathercast psql -h localhost -U gathercast -d gathercast -c \"\\\\dt\")",
+      "Bash(uv run:*)",
+      "Bash(echo \"Backend PID: $!\")",
+      "Bash(echo \"Frontend PID: $!\")",
+      "WebFetch(domain:docs.rsshub.app)",
+      "Bash(curl -x http://172.20.96.1:7890 -I --max-time 10 https://www.google.com)",
+      "Bash(curl -v -x http://172.20.96.1:7890 --max-time 15 https://www.google.com)",
+      "Bash(sudo -S mkdir -p /etc/systemd/system/docker.service.d)",
+      "Bash(sudo -S cp /tmp/http-proxy.conf /etc/systemd/system/docker.service.d/http-proxy.conf)",
+      "Bash(sudo -S cat /etc/systemd/system/docker.service.d/http-proxy.conf)",
+      "Bash(sudo -S systemctl daemon-reload)",
+      "Bash(sudo -S systemctl restart docker)",
+      "Bash(sudo -S systemctl show docker --property=Environment)"
+    ]
+  }
+}
